@@ -1,0 +1,282 @@
+{% extends "operacoes/base.html" %}
+{% load moeda %}
+
+{% block titulo %}{% if cliente %}{{ cliente.nome }}{% else %}Clientes{% endif %} · BancoXP{% endblock %}
+
+{% block busca_cabecalho %}
+  <form class="busca" role="search" method="get" action="{% url 'painel' %}">
+    <label class="somente-leitor" for="busca-cliente">Buscar cliente por nome ou código</label>
+    <input id="busca-cliente" type="search" name="q" value="{{ busca }}" placeholder="Buscar cliente" autocomplete="off">
+    <button type="submit" class="botao">Buscar</button>
+  </form>
+{% endblock %}
+
+{% block conteudo %}
+  {% if busca %}
+    <section class="resultados" aria-labelledby="titulo-resultados">
+      <div class="secao-cabecalho">
+        {% if cliente %}<h2 id="titulo-resultados">Resultados da busca</h2>{% else %}<h1 id="titulo-resultados">Resultados da busca</h1>{% endif %}
+        <a class="link-discreto" href="{% url 'painel' %}{% if cliente %}?cliente={{ cliente.pk }}{% endif %}">Limpar busca</a>
+      </div>
+      {% if clientes %}
+        <ul class="lista-clientes">
+          {% for item in clientes %}
+            <li>
+              <a href="{% url 'painel' %}{% querystring cliente=item.pk abrir=None quando=None conta=None tipo=None pagina=None %}" {% if item.pk == cliente.pk %}aria-current="true"{% endif %}>
+                <strong>{{ item.nome }}</strong><span>Cliente {{ item.pk }}</span>
+              </a>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="texto-secundario">Nenhum cliente corresponde à busca.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+
+  {% if cliente %}
+    <div class="cliente-cabecalho">
+      <div>
+        <h1>{{ cliente.nome }}</h1>
+        <div class="cliente-contexto">
+          <span>Cliente {{ cliente.pk }}</span>
+          {% if clientes|length > 1 and not busca %}
+            <details class="alternar-cliente">
+              <summary>Trocar cliente</summary>
+              <ul class="lista-clientes">
+                {% for item in clientes %}
+                  <li>
+                    <a href="{% url 'painel' %}?cliente={{ item.pk }}" {% if item.pk == cliente.pk %}aria-current="true"{% endif %}>
+                      <strong>{{ item.nome }}</strong><span>Cliente {{ item.pk }}</span>
+                    </a>
+                  </li>
+                {% endfor %}
+              </ul>
+            </details>
+          {% endif %}
+        </div>
+      </div>
+      <div class="acoes">
+        <a class="botao" href="{% url 'painel' %}{% querystring cliente=cliente.pk abrir='historico' %}">Saldo histórico</a>
+        {% if contas %}
+          <a class="botao botao-principal" href="{% url 'painel' %}{% querystring cliente=cliente.pk abrir='lancamento' quando=None %}"><span aria-hidden="true">+</span> Novo lançamento</a>
+        {% endif %}
+      </div>
+    </div>
+
+    {% if abrir == "historico" or horario_historico or historico_erro %}
+      <dialog class="painel-lateral" data-painel open aria-labelledby="titulo-historico">
+        <div class="painel-lateral-cabecalho">
+          <div>
+            <h2 id="titulo-historico" tabindex="-1" data-foco-inicial>Saldo histórico</h2>
+            <p class="texto-secundario">{{ cliente.nome }}</p>
+          </div>
+          <a data-fechar class="botao botao-discreto" href="{% url 'painel' %}{% querystring cliente=cliente.pk abrir=None quando=None %}">Fechar</a>
+        </div>
+        <form method="get" action="{% url 'painel' %}" class="formulario">
+          <input type="hidden" name="cliente" value="{{ cliente.pk }}">
+          <input type="hidden" name="abrir" value="historico">
+          {% if busca %}<input type="hidden" name="q" value="{{ busca }}">{% endif %}
+          {% if conta_atual %}<input type="hidden" name="conta" value="{{ conta_atual }}">{% endif %}
+          {% if tipo_atual %}<input type="hidden" name="tipo" value="{{ tipo_atual }}">{% endif %}
+          {% if movimentos.number > 1 %}<input type="hidden" name="pagina" value="{{ movimentos.number }}">{% endif %}
+          <div class="campo">
+            <label for="data-historico">Data e hora de Brasília</label>
+            <input id="data-historico" type="datetime-local" name="quando" value="{{ quando }}" step="1" required{% if historico_erro %} aria-invalid="true" aria-describedby="erro-historico"{% endif %}>
+            {% if historico_erro %}<p id="erro-historico" class="erro" role="alert">{{ historico_erro }}</p>{% endif %}
+          </div>
+          <div class="acoes acoes-fim">
+            <button class="botao botao-principal" type="submit">Consultar saldo</button>
+          </div>
+        </form>
+        {% if saldo_historico is not None and horario_historico %}
+          <div class="historico-resultado" role="status">
+            <p>Saldo em {{ horario_historico|date:"d/m/Y" }} às {{ horario_historico|date:"H:i:s" }}</p>
+            <strong class="saldo-valor">{{ saldo_historico|reais }}</strong>
+            <small>Consolidado de todas as contas</small>
+          </div>
+        {% endif %}
+      </dialog>
+    {% elif etapa == "lancamento" or etapa == "revisao" %}
+      <dialog class="painel-lateral" data-painel open aria-labelledby="titulo-lancamento">
+        <div class="painel-lateral-cabecalho">
+          <div>
+            <h2 id="titulo-lancamento" tabindex="-1" data-foco-inicial>{% if etapa == "revisao" %}Revisar lançamento{% else %}Novo lançamento{% endif %}</h2>
+            <p class="texto-secundario">{{ cliente.nome }}</p>
+          </div>
+          <a data-fechar class="botao botao-discreto" href="{% url 'painel' %}{% querystring cliente=cliente.pk abrir=None quando=None %}">Fechar</a>
+        </div>
+        {% if etapa == "revisao" %}
+          <dl class="revisao">
+            <div><dt>Conta</dt><dd>{{ revisao.conta }}</dd></div>
+            <div><dt>Tipo</dt><dd>{{ revisao.tipo }}</dd></div>
+            <div><dt>Valor</dt><dd>{{ revisao.valor_centavos|reais }}</dd></div>
+            <div><dt>Saldo disponível</dt><dd>{{ revisao.saldo_disponivel|reais }}</dd></div>
+            <div><dt>Saldo previsto</dt><dd>{{ revisao.saldo_previsto|reais }}</dd></div>
+          </dl>
+          {% if erro_lancamento %}<p class="erro" role="alert">{{ erro_lancamento }}</p>{% endif %}
+          <form class="acoes acoes-fim confirmar" data-confirmar method="post" action="{% url 'confirmar' %}">
+            {% csrf_token %}
+            <input type="hidden" name="cliente" value="{{ cliente.pk }}">
+            <input type="hidden" name="conta" value="{{ data_confirma.conta }}">
+            <input type="hidden" name="tipo" value="{{ data_confirma.tipo }}">
+            <input type="hidden" name="valor" value="{{ data_confirma.valor }}">
+            <input type="hidden" name="chave" value="{{ data_confirma.chave }}">
+            {% if not temporario %}
+              <button class="botao botao-discreto" type="submit" formaction="{% url 'revisar' %}" name="editar" value="1">Editar</button>
+            {% endif %}
+            <button class="botao botao-principal" data-enviar type="submit">{% if temporario %}Tentar novamente{% else %}Confirmar {{ revisao.tipo|lower }}{% endif %}</button>
+          </form>
+        {% else %}
+          <form class="formulario" method="post" action="{% url 'revisar' %}">
+            {% csrf_token %}
+            <input type="hidden" name="cliente" value="{{ cliente.pk }}">
+            {{ formulario.chave }}
+            {{ formulario.chave.errors }}
+            {{ formulario.non_field_errors }}
+            {% if erro_lancamento %}<p class="erro" role="alert">{{ erro_lancamento }}</p>{% endif %}
+            <div class="campo">
+              {{ formulario.conta.label_tag }}
+              {{ formulario.conta }}
+              {{ formulario.conta.errors }}
+              <p class="texto-secundario" data-saldo-conta aria-live="polite" hidden></p>
+              <div data-saldos hidden>
+                {% for conta in contas %}
+                  <span data-id="{{ conta.pk }}" data-saldo="{{ conta.saldo_centavos|reais }}"></span>
+                {% endfor %}
+              </div>
+            </div>
+            <div class="campo">
+              {% if formulario.tipo.use_fieldset %}
+                <fieldset class="tipos-movimento">
+                  {{ formulario.tipo.legend_tag }}
+                  {{ formulario.tipo }}
+                </fieldset>
+              {% else %}
+                {{ formulario.tipo.label_tag }}
+                {{ formulario.tipo }}
+              {% endif %}
+              {{ formulario.tipo.errors }}
+            </div>
+            <div class="campo">
+              {{ formulario.valor.label_tag }}
+              {{ formulario.valor }}
+              {{ formulario.valor.errors }}
+            </div>
+            <div class="acoes acoes-fim">
+              <button class="botao botao-principal" type="submit">Revisar lançamento <span aria-hidden="true">→</span></button>
+            </div>
+          </form>
+        {% endif %}
+      </dialog>
+    {% endif %}
+
+    <div class="saldos">
+      <section class="saldo-total" aria-labelledby="titulo-saldo-total">
+        <h2 id="titulo-saldo-total">Saldo consolidado</h2>
+        <strong class="saldo-valor">{{ saldo_total|reais }}</strong>
+        <small>{{ contas|length }} {{ contas|length|pluralize:"conta,contas" }}</small>
+      </section>
+      <div class="contas" role="group" aria-label="Saldo atual por conta">
+        {% for conta in contas %}
+          <div class="conta">
+            <span class="conta-simbolo" aria-hidden="true">{% if conta.tipo == "corrente" %}CC{% else %}CP{% endif %}</span>
+            <span class="conta-nome"><strong>{{ conta.get_tipo_display }}</strong><small>{{ conta.numero }}</small></span>
+            <strong class="dinheiro">{{ conta.saldo_centavos|reais }}</strong>
+          </div>
+        {% empty %}
+          <p class="texto-secundario">Este cliente ainda não tem contas.</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% if messages %}
+      <div class="mensagens" aria-live="polite">
+        {% for message in messages %}
+          <p class="mensagem {{ message.tags }}">{{ message }}</p>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <section class="extrato" aria-labelledby="titulo-extrato">
+      <div class="secao-cabecalho">
+        <h2 id="titulo-extrato">Extrato</h2>
+        {% if contas %}
+          <form class="filtros" method="get" action="{% url 'painel' %}">
+            <input type="hidden" name="cliente" value="{{ cliente.pk }}">
+            {% if busca %}<input type="hidden" name="q" value="{{ busca }}">{% endif %}
+            <label class="somente-leitor" for="filtro-conta">Filtrar extrato por conta</label>
+            <select id="filtro-conta" name="conta">
+              <option value="">Todas as contas</option>
+              {% for conta in contas %}
+                <option value="{{ conta.pk }}"{% if conta_atual|stringformat:"s" == conta.pk|stringformat:"s" %} selected{% endif %}>{{ conta.numero }} · {{ conta.get_tipo_display }}</option>
+              {% endfor %}
+            </select>
+            <label class="somente-leitor" for="filtro-tipo">Filtrar extrato por tipo</label>
+            <select id="filtro-tipo" name="tipo">
+              <option value="">Todos os tipos</option>
+              <option value="credito"{% if tipo_atual == "credito" %} selected{% endif %}>Créditos</option>
+              <option value="debito"{% if tipo_atual == "debito" %} selected{% endif %}>Débitos</option>
+            </select>
+            <button class="botao" type="submit">Filtrar</button>
+          </form>
+        {% endif %}
+      </div>
+      {% if movimentos %}
+        <div class="extrato-tabela">
+          <table>
+            <caption class="somente-leitor">Movimentações de {{ cliente.nome }}</caption>
+            <thead>
+              <tr><th scope="col">Data e hora</th><th scope="col">Tipo</th><th scope="col">Conta</th><th scope="col">Valor</th></tr>
+            </thead>
+            <tbody>
+              {% for movimento in movimentos %}
+                <tr{% if movimento.pk|stringformat:"s" == destaque_id|stringformat:"s" %} class="lancamento-destacado"{% endif %}>
+                  <td>
+                    <time class="instante" datetime="{{ movimento.registrado_em|date:'c' }}">
+                      <span>{{ movimento.registrado_em|date:"d/m/Y" }}</span>
+                      <span>{{ movimento.registrado_em|date:"H:i:s" }}</span>
+                    </time>
+                  </td>
+                  <td>
+                    {% if movimento.tipo == "debito" %}
+                      <span class="tipo-movimento debito"><span class="direcao" aria-hidden="true">↗</span>{{ movimento.get_tipo_display }}</span>
+                    {% else %}
+                      <span class="tipo-movimento credito"><span class="direcao" aria-hidden="true">↙</span>{{ movimento.get_tipo_display }}</span>
+                    {% endif %}
+                  </td>
+                  <td>{{ movimento.conta.numero }}</td>
+                  <td class="dinheiro"><strong>{% if movimento.tipo == "debito" %}−{% else %}+{% endif %}{{ movimento.valor_centavos|reais }}</strong></td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <p class="extrato-vazio texto-secundario">{% if conta_atual or tipo_atual %}Nenhum lançamento para os filtros selecionados.{% else %}Nenhum lançamento registrado para este cliente.{% endif %}</p>
+      {% endif %}
+      {% if pagina_anterior or pagina_proxima %}
+        <nav class="paginacao" aria-label="Páginas do extrato">
+          <span>Página {{ movimentos.number }} de {{ movimentos.paginator.num_pages }}</span>
+          <div class="acoes">
+            {% if pagina_anterior %}<a class="botao" href="{{ pagina_anterior }}" rel="prev">Anterior</a>{% endif %}
+            {% if pagina_proxima %}<a class="botao" href="{{ pagina_proxima }}" rel="next">Próxima</a>{% endif %}
+          </div>
+        </nav>
+      {% endif %}
+    </section>
+  {% elif not busca %}
+    <section class="resultados" aria-labelledby="titulo-clientes">
+      <h1 id="titulo-clientes">Clientes</h1>
+      {% if clientes %}
+        <ul class="lista-clientes">
+          {% for item in clientes %}
+            <li><a href="{% url 'painel' %}?cliente={{ item.pk }}"><strong>{{ item.nome }}</strong><span>Cliente {{ item.pk }}</span></a></li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="texto-secundario">Nenhum cliente cadastrado.</p>
+      {% endif %}
+    </section>
+  {% endif %}
+{% endblock %}

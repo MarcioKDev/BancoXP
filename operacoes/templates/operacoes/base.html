@@ -1,0 +1,39 @@
+{% load static %}
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block titulo %}BancoXP{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'operacoes/painel.css' %}">
+  <script defer src="{% static 'operacoes/painel.js' %}"></script>
+</head>
+<body>
+  <a class="pular" href="#conteudo">Pular para o conteúdo</a>
+  <div class="aplicacao" id="bancoxp">
+    <header class="cabecalho">
+      <div class="cabecalho-conteudo">
+        <a class="marca" href="{% url 'painel' %}">
+          <span class="marca-simbolo" aria-hidden="true">BX</span>
+          <span class="marca-nome">BancoXP</span>
+          <span class="marca-area">Operações</span>
+        </a>
+        {% block busca_cabecalho %}{% endblock %}
+        {% if user.is_authenticated %}
+          <div class="sessao">
+            <span class="sessao-nome">{{ user.get_short_name|default:user.get_username }}</span>
+            <form method="post" action="{% url 'logout' %}">
+              {% csrf_token %}
+              <button class="botao botao-discreto" type="submit">Sair</button>
+            </form>
+          </div>
+        {% endif %}
+      </div>
+    </header>
+    <main id="conteudo" tabindex="-1" class="{% block classe_conteudo %}conteudo{% endblock %}">
+      {% block conteudo %}{% endblock %}
+    </main>
+  </div>
+</body>
+</html>

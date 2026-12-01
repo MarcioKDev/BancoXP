@@ -1,0 +1,25 @@
+{% extends "operacoes/base.html" %}
+
+{% block titulo %}{% if sem_permissao %}Acesso restrito{% else %}Painel indisponível{% endif %} · BancoXP{% endblock %}
+{% block classe_conteudo %}conteudo conteudo-centrado{% endblock %}
+
+{% block conteudo %}
+  <section class="estado-sistema" aria-labelledby="titulo-estado">
+    {% if sem_permissao %}
+      <h1 id="titulo-estado">Acesso restrito</h1>
+      <p>Esta operação requer permissão de operador.</p>
+      {% if user.is_authenticated %}
+        <form method="post" action="{% url 'logout' %}">
+          {% csrf_token %}
+          <button class="botao botao-principal" type="submit">Entrar com outra conta</button>
+        </form>
+      {% else %}
+        <a class="botao botao-principal" href="{% url 'login' %}">Entrar</a>
+      {% endif %}
+    {% else %}
+      <h1 id="titulo-estado">Painel indisponível</h1>
+      <p>{{ motivo|default:"Aguarde um instante e tente abrir o painel novamente." }}</p>
+      <a class="botao botao-principal" href="{% url 'painel' %}">Abrir painel</a>
+    {% endif %}
+  </section>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "operacoes/base.html" %}
+
+{% block titulo %}Entrar · BancoXP{% endblock %}
+{% block classe_conteudo %}conteudo conteudo-centrado{% endblock %}
+
+{% block conteudo %}
+  <section class="acesso" aria-labelledby="titulo-login">
+    <div class="acesso-intro">
+      <span class="marca-simbolo" aria-hidden="true">BX</span>
+      <h1 id="titulo-login">Painel de operações</h1>
+      <p>Entre com sua conta de operador.</p>
+    </div>
+    <form class="formulario acesso-form" method="post" action="{% url 'login' %}">
+      {% csrf_token %}
+      {% if next %}<input type="hidden" name="next" value="{{ next }}">{% endif %}
+      {{ form.non_field_errors }}
+      <div class="campo">
+        {{ form.username.label_tag }}
+        {{ form.username }}
+        {{ form.username.errors }}
+      </div>
+      <div class="campo">
+        {{ form.password.label_tag }}
+        {{ form.password }}
+        {{ form.password.errors }}
+      </div>
+      <button class="botao botao-principal" type="submit">Entrar</button>
+    </form>
+  </section>
+{% endblock %}
